@@ -77,3 +77,53 @@ def test_read_rejects_symlink_escape(tmp_path):
 def test_root_must_be_a_folder(tmp_path):
     with pytest.raises(DocumentError):
         DocumentIndex(tmp_path / "nope")
+
+
+def _make_pdf(path, pages):
+    from reportlab.lib.pagesizes import letter
+    from reportlab.pdfgen import canvas
+
+    c = canvas.Canvas(str(path), pagesize=letter)
+    for text in pages:
+        c.drawString(72, 700, text)
+        c.showPage()
+    c.save()
+
+
+def test_pdf_pages_are_indexed_with_page_numbers(tmp_path):
+    _make_pdf(tmp_path / "policy.pdf", ["Introduction to the handbook", "Parental leave is sixteen weeks paid"])
+    index = DocumentIndex(tmp_path)
+    hit = index.search("parental leave weeks")[0]
+    assert hit["path"] == "policy.pdf" and hit["page"] == 2
+    assert "[page 2]" in index.read("policy.pdf")
+
+
+def test_unreadable_pdf_is_skipped_with_reason(tmp_path):
+    (tmp_path / "broken.pdf").write_bytes(b"not a pdf")
+    (tmp_path / "ok.txt").write_text("fine text here")
+    index = DocumentIndex(tmp_path)
+    assert any("broken.pdf" in s and "not readable" in s for s in index.skipped)
+    assert [d["path"] for d in index.documents()] == ["ok.txt"]
+
+
+def test_index_refreshes_when_files_change(tmp_path):
+    import os
+
+    (tmp_path / "a.md").write_text("alpha beta gamma")
+    index = DocumentIndex(tmp_path)
+    assert index.search("delta") == []
+    f = tmp_path / "b.md"
+    f.write_text("delta epsilon")
+    assert [h["path"] for h in index.search("delta")] == ["b.md"]
+    f.write_text("zeta only now")
+    os.utime(f, ns=(1, 1))  # force a different mtime even on coarse clocks
+    assert index.search("delta") == [] and index.search("zeta")[0]["path"] == "b.md"
+    f.unlink()
+    assert [d["path"] for d in index.documents()] == ["a.md"]
+
+
+def test_chunk_words_option_changes_chunking_and_validates(tmp_path):
+    (tmp_path / "long.txt").write_text(" ".join(f"word{i}" for i in range(100)))
+    assert len(DocumentIndex(tmp_path, chunk_words=30).chunks) == 4
+    with pytest.raises(DocumentError):
+        DocumentIndex(tmp_path, chunk_words=5)

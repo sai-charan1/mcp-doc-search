@@ -2,7 +2,7 @@
 
 An MCP server that lets an AI assistant search and read a local folder of documents, and cite where each answer came from.
 
-Point it at a folder of `.md`, `.txt` and `.rst` files. The assistant gets three read-only tools. Search returns ranked passages with a `path#chunk` citation, so answers can be checked against the source.
+Point it at a folder of `.md`, `.txt`, `.rst` and `.pdf` files. The assistant gets three read-only tools. Search returns ranked passages with a `path#chunk` citation, so answers can be checked against the source.
 
 ## Tools
 
@@ -17,7 +17,8 @@ Errors such as an empty query or a bad path come back as `{"error": "..."}` so t
 ## Install
 
 ```bash
-pip install -e ".[dev]"
+pip install -e ".[pdf]"     # PDF support (pypdf)
+pip install -e ".[dev]"     # tests
 ```
 
 Python 3.10 or newer. It uses the MCP Python SDK 2.x.
@@ -47,14 +48,16 @@ I have tested it over stdio with the MCP Python client (see `tests/test_server.p
 
 Files are split into chunks of about 120 words along paragraph boundaries. Chunks are scored with BM25 (k1 = 1.5, b = 0.75) over lowercase alphanumeric tokens. There is no embedding model and no network call, so results are fast and repeatable. The trade-off is that it matches words, not meaning: "holiday" will not find "annual leave".
 
-The index is built once at startup. Restart the server after changing files.
+PDFs are read page by page, so each result carries a `page` number and the citation includes it. Scanned PDFs without a text layer return no text and are not OCR'd.
+
+The index refreshes itself when files are added, removed or changed (checked by path, size and modified time on every tool call). No restart needed. Use `--chunk-words N` to change the chunk size.
 
 ## Safety
 
 * Read-only. Nothing is written.
 * `read_document` only serves files the index already knows, so `../` paths, absolute paths and null bytes are rejected.
 * Symlinks and hidden files or folders are ignored, so a link cannot point outside the root.
-* Files over 1 MB or not valid UTF-8 are skipped and reported by `list_documents`.
+* Text files over 1 MB (PDFs over 10 MB) and files that are not valid UTF-8 or readable PDFs are skipped and reported by `list_documents`.
 
 ## Layout
 

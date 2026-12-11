@@ -16,8 +16,8 @@ INSTRUCTIONS = (
 )
 
 
-def build_server(root: str) -> MCPServer:
-    index = DocumentIndex(root)
+def build_server(root: str, chunk_words: int = 120) -> MCPServer:
+    index = DocumentIndex(root, chunk_words=chunk_words)
     server = MCPServer("doc-search", instructions=INSTRUCTIONS)
 
     @server.tool()
@@ -36,7 +36,7 @@ def build_server(root: str) -> MCPServer:
         except DocumentError as exc:
             return {"error": str(exc)}
         for hit in hits:
-            hit["citation"] = f"{hit['path']}#{hit['chunk']}"
+            hit["citation"] = f"{hit['path']}#{hit['chunk']}" + (f" (page {hit['page']})" if "page" in hit else "")
         return {"query": query, "results": hits}
 
     @server.tool()
@@ -52,10 +52,11 @@ def build_server(root: str) -> MCPServer:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="mcp-doc-search", description="MCP server for a folder of documents.")
-    parser.add_argument("--root", required=True, help="folder of .md, .txt and .rst files")
+    parser.add_argument("--root", required=True, help="folder of .md, .txt, .rst and .pdf files")
+    parser.add_argument("--chunk-words", type=int, default=120, help="target words per chunk (default 120)")
     args = parser.parse_args(argv)
     try:
-        server = build_server(args.root)
+        server = build_server(args.root, args.chunk_words)
     except DocumentError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
