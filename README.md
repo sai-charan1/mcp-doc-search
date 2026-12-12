@@ -80,7 +80,7 @@ Covered: chunking, ranking, input validation, path traversal and symlink escape,
 ## Limits
 
 * Keyword search only. For meaning-based search, swap the `search` method for an embedding index.
-* No PDF or Word support yet.
+* PDFs need the `pdf` extra, and scanned PDFs without a text layer are not OCR'd. Word files are not supported.
 * Single folder, loaded into memory. Fine for thousands of short files, not for a large archive.
 
 MIT license.
